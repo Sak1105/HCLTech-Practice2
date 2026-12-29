@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlotSpot: Book local appointments and venues</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5fb;--card:#fff;--ink:#17214d;--muted:#59618a;--line:#d5daec;--accent:#ffb000;--link:#2f46c8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10152e;--card:#1a2143;--ink:#eef0ff;--muted:#aab1d6;--line:#343d6b;--link:#a9b6ff;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.1}
+.wrap{max-width:960px;margin:auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+header b{font:800 1.3rem 'Bricolage Grotesque',sans-serif}
+a{color:var(--link)}
+h1{font-size:clamp(2.2rem,7vw,4rem);max-width:13ch;margin:28px 0 12px}
+.lead{color:var(--muted);max-width:52ch}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 8px}
+input,select,button{font:inherit;color:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.filters input{flex:1;min-width:200px}
+button{cursor:pointer;font-weight:600}
+.primary{background:var(--accent);border-color:var(--accent);color:#17214d}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.ticket{display:grid;grid-template-columns:1fr 170px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0}
+.ticket>div{padding:18px 20px}
+.ticket p{color:var(--muted)}
+.stub{border-left:2px dashed var(--line);text-align:center;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.stub strong{font-size:1.25rem}
+h2{margin:44px 0 8px}
+dialog{width:min(440px,92vw);margin:auto;border:0;border-radius:14px;padding:24px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0009}
+form label{display:block;margin-top:12px;font-weight:600}
+form input,form select{width:100%;margin-top:4px}
+.actions{display:flex;gap:10px;margin-top:18px}
+#msg{margin-top:10px;font-weight:600}
+footer{margin:48px 0 24px;color:var(--muted)}
+@media(max-width:560px){.ticket{grid-template-columns:1fr}.stub{border-left:0;border-top:2px dashed var(--line)}}
+header,.filters{position:relative}
+h1{background:linear-gradient(90deg,var(--link),#e0479e,#e88a00,var(--link));background-size:300%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 8s linear infinite;padding-bottom:6px}
+@keyframes flow{to{background-position:300%}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chips button{border-radius:99px}
+.chips [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ticket{transition:transform .2s,border-color .2s;animation:pop .35s both}
+.ticket:hover{transform:translateY(-4px) rotate(-.3deg);border-color:var(--accent)}
+@keyframes pop{from{opacity:0;transform:scale(.96)}}
+.stub .heart{border:0;background:none;font-size:1.4rem;padding:0}
+button:active{transform:scale(.95)}
+.slots{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;border:0;padding:0}
+.slots legend{font-weight:600;margin-bottom:6px}
+.slots label{margin:0;position:relative}
+.slots input{position:absolute;opacity:0}
+.slots span{display:block;padding:8px 14px;border:1px solid var(--line);border-radius:99px;cursor:pointer}
+.slots input:checked+span{background:var(--accent);color:#17214d;border-color:var(--accent)}
+.slots input:focus-visible+span{outline:3px solid var(--link)}
+.bit{position:fixed;top:-12px;width:9px;height:14px;pointer-events:none;z-index:9;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:99px;width:max-content;max-width:90vw}
+#toast:empty{display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.bit{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><b>SlotSpot</b><a href="#mine">My bookings</a></header>
+  <main>
+    <h1>Book a slot near you</h1>
+    <p class="lead">Salon chairs, clinic visits, turf grounds and party halls. Pick a date and time, and get your booking ID on the spot.</p>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Search by name or area" aria-label="Search by name or area">
+
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="list"></div>
+    <h2 id="mine">My bookings</h2>
+    <div id="bookings"></div>
+  </main>
+  <footer>SlotSpot demo. Listings and prices are samples.</footer>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dtitle"></h3>
+  <form id="form">
+    <label>Date<input type="date" name="date" required></label>
+    <fieldset class="slots" id="slots"></fieldset>
+    <label>Your name<input name="name" required autocomplete="name"></label>
+    <label>Mobile number<input name="phone" type="tel" required pattern="[0-9]{10}" title="Enter a 10-digit number" autocomplete="tel-national"></label>
+    <p id="msg" role="alert"></p>
+    <div class="actions">
+      <button class="primary">Confirm booking</button>
+      <button type="button" id="close">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+// Edit this list to add your own businesses
+const listings = [
+  {id:1, name:"Glow Salon & Spa", type:"Appointment", area:"Central Market", price:299, unit:"visit"},
+  {id:2, name:"CareFirst Clinic", type:"Appointment", area:"Station Road", price:500, unit:"consultation"},
+  {id:3, name:"FitCoach Training", type:"Appointment", area:"Green Park", price:400, unit:"session"},
+  {id:4, name:"Champions Box Cricket Turf", type:"Venue", area:"Ring Road", price:1200, unit:"hour"},
+  {id:5, name:"Lotus Banquet Hall", type:"Venue", area:"Civil Lines", price:15000, unit:"3-hour slot"},
+  {id:6, name:"Desk & Co Meeting Room", type:"Venue", area:"Tech Zone", price:600, unit:"hour"}
+];
+const times = {Appointment:["10:00","11:00","12:00","14:00","15:00","16:00","17:00"], Venue:["09:00","12:00","15:00","18:00","21:00"]};
+
+const $ = id => document.getElementById(id);
+const form = $("form"), dlg = $("dlg");
+let bookings = [], current, cat = "All", favs = new Set(), timer;
+const icons = {1:"💇",2:"🩺",3:"🏋️",4:"🏏",5:"🎉",6:"💼"};
+
+function toast(text) {
+  $("toast").textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => $("toast").textContent = "", 2800);
+}
+function confetti() {
+  for (let i = 0; i < 60; i++) {
+    const c = el("i", "", "bit");
+    c.style.cssText = `left:${Math.random()*100}vw;background:hsl(${Math.random()*360} 85% 55%);animation-delay:${Math.random()*.4}s`;
+    document.body.append(c);
+    setTimeout(() => c.remove(), 2400);
+  }
+}
+function renderChips() {
+  $("chips").replaceChildren(...["All","Appointment","Venue","Favourites"].map(name => {
+    const b = el("button", name);
+    b.setAttribute("aria-pressed", cat === name);
+    b.onclick = () => { cat = name; renderChips(); renderList(); };
+    return b;
+  }));
+}
+try { bookings = JSON.parse(localStorage.getItem("slotspot")) || []; } catch (e) {}
+
+const save = () => { try { localStorage.setItem("slotspot", JSON.stringify(bookings)); } catch (e) {} };
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+
+// textContent keeps user input from being run as HTML
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+
+function ticket(title, lines, big, label, onClick, primary) {
+  const card = el("article", "", "ticket"), info = el("div"), stub = el("div", "", "stub");
+  info.append(el("h3", title), ...lines.map(t => el("p", t)));
+  const btn = el("button", label, primary ? "primary" : "");
+  btn.onclick = onClick;
+  stub.append(el("strong", big), btn);
+  card.append(info, stub);
+  return card;
+}
+
+function renderList() {
+  const q = $("q").value.toLowerCase();
+  const found = listings.filter(l => (cat === "All" || l.type === cat || (cat === "Favourites" && favs.has(l.id))) && (l.name + " " + l.area).toLowerCase().includes(q));
+  $("list").replaceChildren(...found.map(l => {
+    const card = ticket(icons[l.id] + " " + l.name, [l.type + " in " + l.area, "Per " + l.unit], "₹" + l.price.toLocaleString("en-IN"), "Book slot", () => openBooking(l), true);
+    const heart = el("button", favs.has(l.id) ? "❤️" : "🤍", "heart");
+    heart.setAttribute("aria-label", "Favourite " + l.name);
+    heart.setAttribute("aria-pressed", favs.has(l.id));
+    heart.onclick = () => {
+      favs.has(l.id) ? favs.delete(l.id) : favs.add(l.id);
+      toast(favs.has(l.id) ? "Added to favourites" : "Removed from favourites");
+      renderList();
+    };
+    card.lastChild.prepend(heart);
+    return card;
+  }));
+  if (!found.length) $("list").append(el("p", "No matches. Try another name, area or category."));
+}
+
+function renderBookings() {
+  $("bookings").replaceChildren(...bookings.map(b =>
+    ticket(b.place, [b.date + " at " + b.time, b.name + ", " + b.phone], b.id, "Cancel booking", () => {
+      bookings = bookings.filter(x => x.id !== b.id);
+      save(); renderBookings(); toast("Booking cancelled");
+    })));
+  if (!bookings.length) $("bookings").append(el("p", "No bookings yet. Pick a listing above to make one."));
+}
+
+function fillTimes() {
+  const date = form.date.value, now = new Date();
+  const free = times[current.type].filter(t =>
+    !bookings.some(b => b.listing === current.id && b.date === date && b.time === t) &&
+    new Date(date + "T" + t) > now);
+  $("slots").replaceChildren(el("legend", "Time"), ...free.map(t => {
+    const label = el("label"), input = el("input");
+    Object.assign(input, {type:"radio", name:"time", value:t, required:true});
+    label.append(input, el("span", t));
+    return label;
+  }));
+  $("msg").textContent = free.length ? "" : "No slots left on this date. Choose another day.";
+}
+
+function openBooking(l) {
+  current = l;
+  form.reset();
+  $("dtitle").textContent = "Book " + l.name;
+  form.date.min = form.date.value = today();
+  fillTimes();
+  dlg.showModal();
+}
+
+form.onsubmit = e => {
+  e.preventDefault();
+  const time = new FormData(form).get("time");
+  if (!time) return;
+  bookings.push({
+    id: "SS" + Date.now().toString().slice(-6), listing: current.id, place: current.name,
+    date: form.date.value, time, name: form.elements.name.value.trim(), phone: form.phone.value
+  });
+  save(); renderBookings(); dlg.close();
+  confetti();
+  toast("Booked! See you on " + bookings.at(-1).date + " at " + time);
+};
+
+form.date.onchange = fillTimes;
+$("close").onclick = () => dlg.close();
+$("q").oninput = renderList;
+renderChips();
+renderList();
+renderBookings();
+</script>
+</body>
+</html>
